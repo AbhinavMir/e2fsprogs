@@ -2396,6 +2396,7 @@ write_out:
 static int __op_unlink(struct fuse2fs *ff, const char *path)
 {
 	ext2_filsys fs = ff->fs;
+	struct ext2_inode_large inode;
 	ext2_ino_t parent, ino;
 	errcode_t err;
 	int ret = 0;
@@ -2406,7 +2407,18 @@ static int __op_unlink(struct fuse2fs *ff, const char *path)
 		goto out;
 	}
 
-	ret = check_inum_access(ff, ino, W_OK);
+	err = fuse2fs_read_inode(fs, ino, &inode);
+	if (err) {
+		ret = translate_error(fs, ino, err);
+		goto out;
+	}
+
+	/*
+	 * Removing a directory entry needs write access to the parent
+	 * directory, which fuse2fs_unlink checks.  It does not need any
+	 * access to the file itself, so only check the inode flags here.
+	 */
+	ret = check_iflags_access(ff, ino, EXT2_INODE(&inode), W_OK);
 	if (ret)
 		goto out;
 
